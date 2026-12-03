@@ -336,18 +336,27 @@ const NVD = "https://services.nvd.nist.gov/rest/json/cves/2.0";
 const KEV_URL = "https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json";
 const fmt = d => d.toISOString().slice(0,23);   // NVD-Format: 2026-01-01T00:00:00.000
 
-async function fetchRetry(url, opts, tries = 5){
+// conn = {key, delay}: wird bei Problemen mit dem API-Key während des Scans angepasst
+async function fetchRetry(url, conn, tries = 5){
   for (let t = 0; t < tries; t++){
     if (abort) throw new Error("abgebrochen");
     try {
-      const r = await fetch(url, opts);
+      const r = await fetch(url, conn.key ? {headers:{apiKey:conn.key}} : {});
       if (r.ok) return r.json();
       if ([403,429,500,502,503,504].includes(r.status)){
         const w = 8000 * (t+1); log(`  NVD antwortet ${r.status} (Rate-Limit/Überlast) – warte ${w/1000}s …`); await sleep(w); continue;
       }
       throw new Error("HTTP " + r.status);
     } catch(e){
-      if (abort || t === tries-1) throw e;
+      if (abort) throw e;
+      // „Failed to fetch“ mit Key: Browser/NVD lassen den apiKey-Header nicht durch
+      // (z. B. Key noch nicht per E-Mail-Link aktiviert oder ungültig) → ohne Key weiter
+      if (conn.key && e instanceof TypeError){
+        conn.key = ""; conn.delay = 6500; t--;
+        log("  ⚠ Anfrage mit API-Key wird blockiert (Key noch nicht aktiviert/ungültig?). Suche läuft OHNE Key weiter (langsamer).");
+        continue;
+      }
+      if (t === tries-1) throw e;
       log(`  Netzwerkfehler (${e.message}) – neuer Versuch …`); await sleep(5000*(t+1));
     }
   }
@@ -391,13 +400,13 @@ $("stopBtn").onclick = () => { abort = true; log("Abbruch angefordert …"); };
 $("runBtn").onclick = async () => {
   if (!systems.length) return alert("Bitte zuerst Systeme auswählen oder importieren.");
   const key = $("apiKey").value.trim(); localStorage.setItem(LS.key, key);
-  const delay = key ? 700 : 6500;    // NVD: 5 Anfragen/30s ohne Key, 50 mit Key
+  const conn = {key, delay: key ? 700 : 6500};   // NVD: 5 Anfragen/30s ohne Key, 50 mit Key
   const rangeVal = $("range").value, wins = windows(rangeVal);
   abort = false; $("runBtn").disabled = true; $("stopBtn").disabled = false; $("log").textContent = "";
   const map = new Map(); let errors = 0;
   const total = systems.length * wins.length; let done = 0;
   $("prog").max = total + 1; $("prog").value = 0;
-  if (!key) log(`Ohne API-Key: ca. ${Math.ceil(total*delay/60000)} Min. für ${total} Abfragen (NVD-Limit).`);
+  if (!key) log(`Ohne API-Key: ca. ${Math.ceil(total*conn.delay/60000)} Min. für ${total} Abfragen (NVD-Limit).`);
 
   // 1) CISA KEV laden (aktiv ausgenutzte Schwachstellen)
   let kev = null;
@@ -420,7 +429,7 @@ $("runBtn").onclick = async () => {
           const p = new URLSearchParams({keywordSearch: sys.keyword, resultsPerPage: 2000, startIndex});
           if (w){ p.set("pubStartDate", fmt(w[0])); p.set("pubEndDate", fmt(w[1])); }
           try {
-            const data = await fetchRetry(`${NVD}?${p}`, key ? {headers:{apiKey:key}} : {});
+            const data = await fetchRetry(`${NVD}?${p}`, conn);
             totalRes = data.totalResults || 0;
             for (const v of data.vulnerabilities || []){
               const ex = map.get(v.cve.id), sysLabel = sys.name + (sys.version ? " v"+sys.version : "");
@@ -432,7 +441,7 @@ $("runBtn").onclick = async () => {
             if (abort) throw e;
             errors++; log(`  Fehler bei „${sys.name}“: ${e.message}`); totalRes = 0;
           }
-          await sleep(delay);
+          await sleep(conn.delay);
         } while (startIndex < totalRes && startIndex < 10000);
         done++; $("prog").value = done + 1;
       }
