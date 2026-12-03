@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schwachstellen-Radar</title>
+<style>
+  :root{--bg:#f5f6f8;--card:#fff;--text:#1d2330;--muted:#667085;--line:#e3e6eb;--accent:#2457c5;
+        --crit:#b42318;--high:#dc6803;--med:#ca8a04;--low:#2e7d32;--none:#7a808c;}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+  header{background:#1d2330;color:#fff;padding:14px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  header h1{font-size:19px;margin:0}
+  header span{color:#b8c0cc;font-size:13px}
+  main{max-width:1400px;margin:0 auto;padding:18px;display:grid;grid-template-columns:380px 1fr;gap:18px}
+  @media(max-width:980px){main{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:16px}
+  .card h2{font-size:15px;margin:0 0 10px}
+  label{font-size:13px;color:var(--muted);display:block;margin:8px 0 3px}
+  input[type=text],input[type=password],select{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:6px;font:inherit;background:#fff}
+  button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:6px;padding:6px 11px;cursor:pointer}
+  button:hover{background:#f0f2f5}
+  button.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
+  button.primary:hover{background:#1c47a3}
+  button:disabled{opacity:.5;cursor:default}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .row>*{flex:0 0 auto}
+  .grow{flex:1 1 auto!important}
+  #catalog{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:4px 8px;margin-top:6px}
+  #catalog .grp{font-weight:600;font-size:12px;color:var(--muted);margin:8px 0 2px;text-transform:uppercase;letter-spacing:.03em}
+  #catalog label{display:flex;gap:6px;align-items:center;color:var(--text);margin:2px 0;font-size:13px;cursor:pointer}
+  #systems{list-style:none;margin:6px 0 0;padding:0;max-height:300px;overflow:auto}
+  #systems li{display:flex;gap:6px;align-items:center;padding:4px 6px;border-bottom:1px solid var(--line);font-size:13px}
+  #systems li .kw{color:var(--muted);font-size:12px}
+  #systems li button{padding:1px 7px;margin-left:auto}
+  .hint{font-size:12px;color:var(--muted)}
+  #log{font:12px/1.4 ui-monospace,Consolas,monospace;background:#11151c;color:#cfd6e0;border-radius:6px;padding:8px;max-height:160px;overflow:auto;white-space:pre-wrap;margin-top:8px}
+  progress{width:100%;height:10px}
+  .stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 14px;min-width:110px}
+  .stat b{display:block;font-size:20px}
+  .stat span{font-size:12px;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:#fafbfc;cursor:pointer;user-select:none;white-space:nowrap;position:sticky;top:0}
+  td.desc{max-width:560px}
+  td.desc div{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  td.desc.open div{-webkit-line-clamp:unset}
+  .sev{display:inline-block;padding:1px 7px;border-radius:10px;color:#fff;font-weight:600;font-size:12px;white-space:nowrap}
+  .sev.CRITICAL{background:var(--crit)}.sev.HIGH{background:var(--high)}.sev.MEDIUM{background:var(--med)}.sev.LOW{background:var(--low)}.sev.NONE{background:var(--none)}
+  .badge{display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;font-weight:700;margin:1px 2px 1px 0}
+  .b-kev{background:#fde8e8;color:var(--crit);border:1px solid #f5b5b5}
+  .b-new{background:#e6efff;color:var(--accent);border:1px solid #b8ccf5}
+  .b-sys{background:#f0f2f5;color:#344054;font-weight:500}
+  a{color:var(--accent)}
+  .tablewrap{max-height:70vh;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
+  .empty{padding:30px;text-align:center;color:var(--muted)}
+  details summary{cursor:pointer;font-weight:600;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🛡️ Schwachstellen-Radar</h1>
+  <span>Durchsucht NVD (NIST) und den CISA-Katalog aktiv ausgenutzter Schwachstellen (KEV) nach CVEs Ihrer Systeme – läuft komplett im Browser, keine Installation.</span>
+</header>
+
+<main>
+<!-- ============ LINKE SPALTE ============ -->
+<div>
+  <div class="card">
+    <h2>1. Systeme auswählen</h2>
+    <input type="text" id="catFilter" placeholder="Katalog filtern … (z. B. cisco, windows)">
+    <div id="catalog"></div>
+    <div class="row" style="margin-top:8px">
+      <button id="addChecked" class="primary">Ausgewählte übernehmen</button>
+    </div>
+
+    <details style="margin-top:12px">
+      <summary>Eigenes System hinzufügen</summary>
+      <label>Bezeichnung</label><input type="text" id="cName" placeholder="z. B. Firewall Zentrale">
+      <label>Suchbegriff (Hersteller + Produkt)</label><input type="text" id="cKw" placeholder="z. B. sophos firewall">
+      <label>Version (optional, nur zur Info)</label><input type="text" id="cVer" placeholder="z. B. 20.0.1">
+      <div class="row" style="margin-top:8px"><button id="cAdd">Hinzufügen</button></div>
+    </details>
+  </div>
+
+  <div class="card">
+    <h2>2. … oder Excel / CSV importieren</h2>
+    <input type="file" id="fileIn" accept=".csv,.txt,.xlsx,.xls,.ods">
+    <p class="hint">Erkannte Spalten (Groß/Klein egal): <b>System</b>/Name/Bezeichnung, <b>Hersteller</b>/Vendor, <b>Produkt</b>/Product, <b>Version</b>, <b>Suchbegriff</b>/Keyword. Fehlt „Suchbegriff“, wird „Hersteller + Produkt“ verwendet. Ohne Kopfzeile zählt die erste Spalte.</p>
+    <div class="row"><button id="tplBtn">CSV-Vorlage herunterladen</button></div>
+  </div>
+
+  <div class="card">
+    <h2>Meine Systeme (<span id="sysCount">0</span>)</h2>
+    <ul id="systems"></ul>
+    <div class="row" style="margin-top:8px">
+      <button id="clearSys">Alle entfernen</button>
+      <button id="exportSys">Liste als CSV sichern</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ RECHTE SPALTE ============ -->
+<div>
+  <div class="card">
+    <h2>3. Suche starten</h2>
+    <div class="row">
+      <div class="grow" style="min-width:180px">
+        <label>Zeitraum (Veröffentlichung)</label>
+        <select id="range">
+          <option value="7">letzte 7 Tage</option>
+          <option value="30" selected>letzte 30 Tage</option>
+          <option value="90">letzte 90 Tage</option>
+          <option value="180">letzte 180 Tage</option>
+          <option value="365">letztes Jahr</option>
+          <option value="since">seit letztem Scan</option>
+          <option value="all">alle bekannten (kann groß werden)</option>
+        </select>
+      </div>
+      <div class="grow" style="min-width:220px">
+        <label>NVD-API-Key (optional, ~10× schneller)</label>
+        <input type="password" id="apiKey" placeholder="kostenlos: nvd.nist.gov/developers/request-an-api-key">
+      </div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button id="runBtn" class="primary">🔍 Schwachstellen suchen</button>
+      <button id="stopBtn" disabled>Abbrechen</button>
+      <span class="hint" id="lastScan"></span>
+    </div>
+    <progress id="prog" value="0" max="1" style="margin-top:10px"></progress>
+    <div id="log"></div>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="card">
+    <div class="row" style="margin-bottom:10px">
+      <input type="text" id="fText" class="grow" placeholder="Ergebnisse durchsuchen …" style="width:auto;min-width:180px">
+      <select id="fSev" style="width:auto">
+        <option value="0">alle Schweregrade</option>
+        <option value="4">ab Mittel (≥ 4.0)</option>
+        <option value="7">ab Hoch (≥ 7.0)</option>
+        <option value="9">nur Kritisch (≥ 9.0)</option>
+      </select>
+      <label style="display:flex;gap:4px;margin:0;color:var(--text)"><input type="checkbox" id="fKev"> nur aktiv ausgenutzt (KEV)</label>
+      <label style="display:flex;gap:4px;margin:0;color:var(--text)"><input type="checkbox" id="fNew"> nur neue</label>
+      <button id="markSeen">Alle als gelesen markieren</button>
+      <button id="exportRes">Export CSV</button>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr>
+          <th data-k="id">CVE</th>
+          <th data-k="published">Veröffentlicht ▼</th>
+          <th data-k="score">CVSS</th>
+          <th data-k="system">System</th>
+          <th>Beschreibung</th>
+        </tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+      <div class="empty" id="empty">Noch keine Ergebnisse. Systeme auswählen und „Schwachstellen suchen“ klicken.</div>
+    </div>
+    <p class="hint">Hinweis: Die Suche erfolgt über Stichworte in CVE-Beschreibungen. Prüfen Sie bei Treffern immer, ob Ihre konkrete Version betroffen ist (Link auf NVD öffnen). Neue CVEs werden von NVD teils erst Tage später bewertet – „n/a“ beim CVSS heißt „noch nicht bewertet“, nicht „harmlos“.</p>
+  </div>
+</div>
+</main>
+
+<script>
+/* ================= Katalog ================= */
+const CATALOG = {
+  "Betriebssysteme":[
+    ["Microsoft Windows 10","windows 10"],["Microsoft Windows 11","windows 11"],["Windows Server","windows server"],
+    ["Ubuntu Linux","ubuntu"],["Debian","debian"],["Red Hat Enterprise Linux","red hat enterprise linux"],
+    ["Linux Kernel","linux kernel"],["Apple macOS","macos"],["Apple iOS / iPadOS","ios ipados"],["Android","android"]],
+  "Microsoft-Dienste":[
+    ["Microsoft Exchange Server","exchange server"],["Microsoft SharePoint","sharepoint"],["Microsoft Office","microsoft office"],
+    ["Microsoft Outlook","outlook"],["Microsoft SQL Server","sql server"],["Active Directory","active directory"],
+    ["Microsoft Teams","microsoft teams"],["Remote Desktop (RDP)","remote desktop"],["IIS","internet information services"],["Hyper-V","hyper-v"]],
+  "Browser & Clients":[
+    ["Google Chrome","google chrome"],["Microsoft Edge","microsoft edge"],["Mozilla Firefox","firefox"],["Mozilla Thunderbird","thunderbird"],
+    ["Adobe Acrobat Reader","acrobat reader"],["7-Zip","7-zip"],["WinRAR","winrar"],["Zoom","zoom"],["Java (Oracle JDK/JRE)","oracle java se"],["Notepad++","notepad++"]],
+  "Firewall / VPN / Netzwerk":[
+    ["Fortinet FortiOS / FortiGate","fortios"],["Fortinet FortiClient","forticlient"],["Palo Alto PAN-OS","pan-os"],["Palo Alto GlobalProtect","globalprotect"],
+    ["Cisco ASA / FTD","cisco adaptive security appliance"],["Cisco IOS XE","cisco ios xe"],["Sophos Firewall","sophos firewall"],["SonicWall SonicOS","sonicos"],
+    ["Check Point","check point"],["Ivanti Connect Secure","ivanti connect secure"],["Citrix NetScaler ADC/Gateway","netscaler"],["WatchGuard Fireware","watchguard fireware"],
+    ["OpenVPN","openvpn"],["pfSense","pfsense"],["Juniper Junos","junos"],["MikroTik RouterOS","routeros"],["Ubiquiti UniFi","unifi"],["AVM FRITZ!Box","fritz!box"],["LANCOM","lancom"]],
+  "Virtualisierung & Backup":[
+    ["VMware ESXi","vmware esxi"],["VMware vCenter Server","vcenter server"],["VMware Workstation","vmware workstation"],["Proxmox VE","proxmox"],
+    ["Citrix Virtual Apps / Workspace","citrix workspace"],["Veeam Backup & Replication","veeam backup"],["Synology DSM","synology"],["QNAP QTS","qnap"]],
+  "Server & Web":[
+    ["Apache HTTP Server","apache http server"],["Apache Tomcat","apache tomcat"],["nginx","nginx"],["OpenSSL","openssl"],["OpenSSH","openssh"],
+    ["PHP","php"],["Node.js","node.js"],["Docker","docker"],["Kubernetes","kubernetes"],["Log4j","log4j"],["Spring Framework","spring framework"],["Samba","samba"]],
+  "Datenbanken":[
+    ["MySQL","mysql"],["MariaDB","mariadb"],["PostgreSQL","postgresql"],["Oracle Database","oracle database"],["MongoDB","mongodb"],["Redis","redis"]],
+  "Anwendungen & Plattformen":[
+    ["WordPress (Core)","wordpress"],["Joomla","joomla"],["TYPO3","typo3"],["Nextcloud","nextcloud"],["Atlassian Confluence","confluence"],["Atlassian Jira","jira"],
+    ["GitLab","gitlab"],["Jenkins","jenkins"],["SAP NetWeaver","sap netweaver"],["Salesforce","salesforce"],["Moodle","moodle"],
+    ["Zimbra","zimbra"],["Roundcube","roundcube"],["MOVEit Transfer","moveit transfer"],["GoAnywhere MFT","goanywhere"],["Ivanti EPMM (MobileIron)","endpoint manager mobile"],
+    ["TeamViewer","teamviewer"],["AnyDesk","anydesk"],["ConnectWise ScreenConnect","screenconnect"],["SolarWinds","solarwinds"],["Zabbix","zabbix"],["Grafana","grafana"],["Keycloak","keycloak"]],
+  "Drucker / OT / Sonstiges":[
+    ["HP Drucker","hp printer"],["Canon Drucker","canon printer"],["Brother Drucker","brother printer"],["Siemens SIMATIC","simatic"],["Hikvision","hikvision"],["Microsoft Intune","intune"]]
+};
+
+/* ================= Zustand ================= */
+const LS = {sys:"vr_systems", seen:"vr_seen", last:"vr_lastScan", key:"vr_apikey", res:"vr_results"};
+let systems = JSON.parse(localStorage.getItem(LS.sys) || "[]");
+let seen = new Set(JSON.parse(localStorage.getItem(LS.seen) || "[]"));
+let results = JSON.parse(localStorage.getItem(LS.res) || "[]");
+let sortKey = "published", sortDir = -1, abort = false;
+const $ = id => document.getElementById(id);
+$("apiKey").value = localStorage.getItem(LS.key) || "";
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const save = () => localStorage.setItem(LS.sys, JSON.stringify(systems));
+const log = (m) => { const l=$("log"); l.textContent += `[${new Date().toLocaleTimeString()}] ${m}\n`; l.scrollTop = l.scrollHeight; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* ================= Katalog-UI ================= */
+function renderCatalog(){
+  const f = $("catFilter").value.toLowerCase().trim();
+  let h = "";
+  for (const [grp, items] of Object.entries(CATALOG)){
+    const vis = items.filter(([n,k]) => !f || n.toLowerCase().includes(f) || k.includes(f));
+    if (!vis.length) continue;
+    h += `<div class="grp">${esc(grp)}</div>`;
+    for (const [n,k] of vis){
+      const has = systems.some(s => s.keyword.toLowerCase() === k);
+      h += `<label><input type="checkbox" data-n="${esc(n)}" data-k="${esc(k)}" ${has?"checked disabled":""}> ${esc(n)}</label>`;
+    }
+  }
+  $("catalog").innerHTML = h || '<div class="hint">Nichts gefunden – unten als eigenes System anlegen.</div>';
+}
+$("catFilter").oninput = renderCatalog;
+$("addChecked").onclick = () => {
+  document.querySelectorAll("#catalog input:checked:not(:disabled)").forEach(cb => addSystem({name:cb.dataset.n, keyword:cb.dataset.k}));
+  renderAll();
+};
+$("cAdd").onclick = () => {
+  const name = $("cName").value.trim(), kw = $("cKw").value.trim() || name;
+  if (!kw) return alert("Bitte Bezeichnung oder Suchbegriff angeben.");
+  addSystem({name: name || kw, keyword: kw, version: $("cVer").value.trim()});
+  $("cName").value = $("cKw").value = $("cVer").value = "";
+  renderAll();
+};
+
+function addSystem(s){
+  s.keyword = (s.keyword||"").trim(); if (!s.keyword) return false;
+  if (systems.some(x => x.keyword.toLowerCase() === s.keyword.toLowerCase() && (x.version||"") === (s.version||""))) return false;
+  systems.push({name:s.name||s.keyword, keyword:s.keyword, version:s.version||""}); return true;
+}
+function renderSystems(){
+  $("sysCount").textContent = systems.length;
+  $("systems").innerHTML = systems.map((s,i) =>
+    `<li><div><b>${esc(s.name)}</b>${s.version?` <span class="kw">v${esc(s.version)}</span>`:""}<br><span class="kw">🔎 ${esc(s.keyword)}</span></div><button data-i="${i}" title="entfernen">✕</button></li>`).join("")
+    || '<li class="hint">Noch keine Systeme.</li>';
+}
+$("systems").onclick = e => { if (e.target.dataset.i !== undefined){ systems.splice(+e.target.dataset.i,1); renderAll(); } };
+$("clearSys").onclick = () => { if (confirm("Alle Systeme entfernen?")){ systems=[]; renderAll(); } };
+function renderAll(){ save(); renderSystems(); renderCatalog(); }
+
+/* ================= Import CSV / Excel ================= */
+function parseCSV(text){
+  text = text.replace(/^﻿/, "");
+  const first = text.split(/\r?\n/)[0] || "";
+  const delim = [";", "\t", ","].map(d => [d, first.split(d).length]).sort((a,b)=>b[1]-a[1])[0][0];
+  const rows = []; let row = [], cur = "", q = false;
+  for (let i=0;i<text.length;i++){
+    const c = text[i];
+    if (q){ if (c === '"'){ if (text[i+1] === '"'){ cur += '"'; i++; } else q = false; } else cur += c; }
+    else if (c === '"') q = true;
+    else if (c === delim){ row.push(cur); cur=""; }
+    else if (c === "\n" || c === "\r"){ if (c==="\r" && text[i+1]==="\n") i++; row.push(cur); rows.push(row); row=[]; cur=""; }
+    else cur += c;
+  }
+  if (cur || row.length){ row.push(cur); rows.push(row); }
+  return rows.filter(r => r.some(v => v.trim()));
+}
+function loadSheetJS(){
+  return new Promise((res, rej) => {
+    if (window.XLSX) return res();
+    const s = document.createElement("script");
+    s.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+    s.onload = res; s.onerror = () => rej(new Error("Excel-Bibliothek konnte nicht geladen werden (Internet?). Bitte Datei als CSV speichern."));
+    document.head.appendChild(s);
+  });
+}
+function importRows(rows){
+  if (!rows.length) return 0;
+  const H = rows[0].map(h => String(h??"").toLowerCase().trim());
+  const find = keys => H.findIndex(h => keys.some(k => h === k || h.includes(k)));
+  let iKw = find(["suchbegriff","keyword","suche","search"]), iVen = find(["hersteller","vendor","anbieter"]),
+      iProd = find(["produkt","product","software","anwendung"]), iName = find(["system","name","bezeichnung","asset"]),
+      iVer = find(["version","release"]);
+  let start = 1;
+  if ([iKw,iVen,iProd,iName].every(i => i < 0)){ iName = 0; start = 0; }   // keine Kopfzeile
+  let n = 0;
+  for (const r of rows.slice(start)){
+    const g = i => i >= 0 ? String(r[i] ?? "").trim() : "";
+    const ven = g(iVen), prod = g(iProd), name = g(iName);
+    let kw = g(iKw) || [ven, prod].filter(Boolean).join(" ") || name;
+    // Herstellername nicht doppeln ("Microsoft Microsoft Exchange")
+    if (!g(iKw) && ven && prod.toLowerCase().startsWith(ven.toLowerCase())) kw = prod;
+    if (addSystem({name: name || prod || kw, keyword: kw, version: g(iVer)})) n++;
+  }
+  return n;
+}
+$("fileIn").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    let rows;
+    if (/\.(xlsx|xls|ods)$/i.test(f.name)){
+      await loadSheetJS();
+      const wb = XLSX.read(await f.arrayBuffer());
+      rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, raw:false, defval:""});
+    } else rows = parseCSV(await f.text());
+    const n = importRows(rows);
+    renderAll(); log(`Import „${f.name}“: ${n} neue Systeme übernommen.`);
+    alert(`${n} Systeme importiert.`);
+  } catch(err){ alert("Import fehlgeschlagen: " + err.message); }
+  e.target.value = "";
+};
+function download(name, text){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["﻿"+text], {type:"text/csv;charset=utf-8"}));
+  a.download = name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
+}
+const csvCell = v => `"${String(v??"").replace(/"/g,'""')}"`;
+$("tplBtn").onclick = () => download("systeme_vorlage.csv",
+  "System;Hersteller;Produkt;Version;Suchbegriff\nFirewall Zentrale;Fortinet;FortiOS;7.2.8;\nMailserver;Microsoft;Exchange Server;2019 CU14;\nFileserver;Synology;DSM;7.2;\nCRM;;;;salesforce\n");
+$("exportSys").onclick = () => download("meine_systeme.csv",
+  "System;Version;Suchbegriff\n" + systems.map(s => [s.name,s.version,s.keyword].map(csvCell).join(";")).join("\n"));
+
+/* ================= Datenquellen ================= */
+const NVD = "https://services.nvd.nist.gov/rest/json/cves/2.0";
+const KEV_URL = "https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json";
+const fmt = d => d.toISOString().slice(0,23);   // NVD-Format: 2026-01-01T00:00:00.000
+
+async function fetchRetry(url, opts, tries = 5){
+  for (let t = 0; t < tries; t++){
+    if (abort) throw new Error("abgebrochen");
+    try {
+      const r = await fetch(url, opts);
+      if (r.ok) return r.json();
+      if ([403,429,500,502,503,504].includes(r.status)){
+        const w = 8000 * (t+1); log(`  NVD antwortet ${r.status} (Rate-Limit/Überlast) – warte ${w/1000}s …`); await sleep(w); continue;
+      }
+      throw new Error("HTTP " + r.status);
+    } catch(e){
+      if (abort || t === tries-1) throw e;
+      log(`  Netzwerkfehler (${e.message}) – neuer Versuch …`); await sleep(5000*(t+1));
+    }
+  }
+  throw new Error("zu viele Fehlversuche");
+}
+
+function windows(rangeVal){
+  const end = new Date();
+  if (rangeVal === "all") return [null];
+  let start;
+  if (rangeVal === "since"){
+    const last = localStorage.getItem(LS.last);
+    start = last ? new Date(last) : new Date(end - 30*864e5);
+  } else start = new Date(end - (+rangeVal)*864e5);
+  const out = []; // NVD erlaubt max. 120 Tage pro Abfrage
+  for (let s = new Date(start); s < end; ){
+    const e = new Date(Math.min(+s + 119*864e5, +end));
+    out.push([s, e]); s = e;
+  }
+  return out;
+}
+
+function parseCve(v, sys){
+  const c = v.cve, m = c.metrics || {};
+  const metric = (m.cvssMetricV40||m.cvssMetricV31||m.cvssMetricV30||m.cvssMetricV2||[])
+                   .sort((a,b) => (a.type==="Primary"?-1:1) - (b.type==="Primary"?-1:1))[0];
+  const cd = metric?.cvssData || {};
+  const sev = (cd.baseSeverity || metric?.baseSeverity || "").toUpperCase();
+  return {
+    id: c.id, published: c.published, modified: c.lastModified, status: c.vulnStatus,
+    score: cd.baseScore ?? null, severity: sev || (cd.baseScore==null ? "" : "NONE"),
+    cvssVer: cd.version || "",
+    desc: (c.descriptions||[]).find(d=>d.lang==="en")?.value || "",
+    kev: !!c.cisaExploitAdd, kevDue: c.cisaActionDue || "", kevAction: c.cisaRequiredAction || "",
+    systems: [sys.name + (sys.version ? " v"+sys.version : "")]
+  };
+}
+
+/* ================= Scan ================= */
+$("stopBtn").onclick = () => { abort = true; log("Abbruch angefordert …"); };
+$("runBtn").onclick = async () => {
+  if (!systems.length) return alert("Bitte zuerst Systeme auswählen oder importieren.");
+  const key = $("apiKey").value.trim(); localStorage.setItem(LS.key, key);
+  const delay = key ? 700 : 6500;    // NVD: 5 Anfragen/30s ohne Key, 50 mit Key
+  const rangeVal = $("range").value, wins = windows(rangeVal);
+  abort = false; $("runBtn").disabled = true; $("stopBtn").disabled = false; $("log").textContent = "";
+  const map = new Map(); let errors = 0;
+  const total = systems.length * wins.length; let done = 0;
+  $("prog").max = total + 1; $("prog").value = 0;
+  if (!key) log(`Ohne API-Key: ca. ${Math.ceil(total*delay/60000)} Min. für ${total} Abfragen (NVD-Limit).`);
+
+  // 1) CISA KEV laden (aktiv ausgenutzte Schwachstellen)
+  let kev = null;
+  try {
+    log("Lade CISA KEV-Katalog …");
+    const r = await fetch(KEV_URL); kev = await r.json();
+    log(`  ${kev.vulnerabilities.length} aktiv ausgenutzte CVEs im Katalog (Stand ${kev.dateReleased?.slice(0,10)}).`);
+  } catch(e){ log("  KEV-Katalog nicht erreichbar: " + e.message); }
+  const kevMap = new Map((kev?.vulnerabilities||[]).map(k => [k.cveID, k]));
+  $("prog").value = 1;
+
+  // 2) NVD pro System abfragen
+  try {
+    for (const sys of systems){
+      let cnt = 0;
+      for (const w of wins){
+        if (abort) throw new Error("abgebrochen");
+        let startIndex = 0, totalRes = 0;
+        do {
+          const p = new URLSearchParams({keywordSearch: sys.keyword, resultsPerPage: 2000, startIndex});
+          if (w){ p.set("pubStartDate", fmt(w[0])); p.set("pubEndDate", fmt(w[1])); }
+          try {
+            const data = await fetchRetry(`${NVD}?${p}`, key ? {headers:{apiKey:key}} : {});
+            totalRes = data.totalResults || 0;
+            for (const v of data.vulnerabilities || []){
+              const ex = map.get(v.cve.id), sysLabel = sys.name + (sys.version ? " v"+sys.version : "");
+              if (ex){ if (!ex.systems.includes(sysLabel)) ex.systems.push(sysLabel); }
+              else { map.set(v.cve.id, parseCve(v, sys)); cnt++; }
+            }
+            startIndex += 2000;
+          } catch(e){
+            if (abort) throw e;
+            errors++; log(`  Fehler bei „${sys.name}“: ${e.message}`); totalRes = 0;
+          }
+          await sleep(delay);
+        } while (startIndex < totalRes && startIndex < 10000);
+        done++; $("prog").value = done + 1;
+      }
+      log(`${sys.name}: ${cnt} CVE(s)`);
+    }
+  } catch(e){ log("Scan " + e.message + " – Teilergebnisse werden angezeigt."); }
+
+  // 3) KEV-Einträge ergänzen, die per Stichwort passen (auch wenn NVD sie noch nicht verschlagwortet hat)
+  const wStart = wins[0] ? wins[0][0] : null;
+  for (const k of kevMap.values()){
+    if (wStart && new Date(k.dateAdded) < wStart) continue;
+    const hay = `${k.vendorProject} ${k.product} ${k.vulnerabilityName}`.toLowerCase();
+    for (const sys of systems){
+      const words = sys.keyword.toLowerCase().split(/\s+/).filter(Boolean);
+      if (!words.every(wd => hay.includes(wd))) continue;
+      const label = sys.name + (sys.version ? " v"+sys.version : "");
+      const ex = map.get(k.cveID);
+      if (ex){ if (!ex.systems.includes(label)) ex.systems.push(label); }
+      else map.set(k.cveID, {id:k.cveID, published:k.dateAdded+"T00:00:00", status:"KEV", score:null, severity:"",
+        desc:`${k.vulnerabilityName}. ${k.shortDescription}`, kev:true, kevDue:k.dueDate, kevAction:k.requiredAction, systems:[label]});
+    }
+  }
+  // KEV-Flag ergänzen, falls NVD ihn noch nicht gesetzt hat
+  for (const r of map.values()){
+    const k = kevMap.get(r.id);
+    if (k){ r.kev = true; r.kevDue ||= k.dueDate; r.kevAction ||= k.requiredAction; r.ransomware = k.knownRansomwareCampaignUse === "Known"; }
+  }
+
+  results = [...map.values()];
+  localStorage.setItem(LS.res, JSON.stringify(results));
+  if (!abort && errors === 0) localStorage.setItem(LS.last, new Date().toISOString());
+  log(`Fertig: ${results.length} CVEs, davon ${results.filter(r=>!seen.has(r.id)).length} neu, ${results.filter(r=>r.kev).length} aktiv ausgenutzt.` + (errors?` (${errors} Fehler)`:""));
+  $("runBtn").disabled = false; $("stopBtn").disabled = true;
+  showLast(); renderResults();
+};
+
+/* ================= Ergebnisse ================= */
+function filtered(){
+  const t = $("fText").value.toLowerCase(), min = +$("fSev").value, onlyKev = $("fKev").checked, onlyNew = $("fNew").checked;
+  return results.filter(r =>
+    (!t || (r.id+" "+r.desc+" "+r.systems.join(" ")).toLowerCase().includes(t)) &&
+    (!min || (r.score ?? -1) >= min || (r.score == null && r.kev)) &&
+    (!onlyKev || r.kev) && (!onlyNew || !seen.has(r.id)));
+}
+function renderResults(){
+  const rows = filtered().sort((a,b) => {
+    let x = a[sortKey], y = b[sortKey];
+    if (sortKey === "system"){ x = a.systems[0]; y = b.systems[0]; }
+    if (sortKey === "score"){ x = x ?? -1; y = y ?? -1; }
+    return (x > y ? 1 : x < y ? -1 : 0) * sortDir;
+  });
+  const cnt = s => results.filter(s).length;
+  $("stats").innerHTML = results.length ? [
+    ["Treffer gesamt", results.length], ["neu", cnt(r=>!seen.has(r.id))],
+    ["aktiv ausgenutzt (KEV)", cnt(r=>r.kev)], ["kritisch", cnt(r=>r.severity==="CRITICAL")],
+    ["hoch", cnt(r=>r.severity==="HIGH")], ["noch unbewertet", cnt(r=>r.score==null)]
+  ].map(([l,v]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("") : "";
+  $("empty").style.display = rows.length ? "none" : "block";
+  if (results.length && !rows.length) $("empty").textContent = "Keine Treffer für die aktuellen Filter.";
+  $("tbody").innerHTML = rows.map(r => `<tr>
+    <td><a href="https://nvd.nist.gov/vuln/detail/${esc(r.id)}" target="_blank" rel="noopener">${esc(r.id)}</a><br>
+      ${!seen.has(r.id)?'<span class="badge b-new">NEU</span>':""}${r.kev?`<span class="badge b-kev" title="${esc(r.kevAction)} – Frist (US-Behörden): ${esc(r.kevDue)}">⚠ AKTIV AUSGENUTZT</span>`:""}${r.ransomware?'<span class="badge b-kev">Ransomware</span>':""}</td>
+    <td style="white-space:nowrap">${esc((r.published||"").slice(0,10))}</td>
+    <td>${r.score!=null?`<span class="sev ${esc(r.severity)}">${r.score.toFixed(1)} ${sevDe(r.severity)}</span><br><span class="hint">CVSS ${esc(r.cvssVer)}</span>`:'<span class="hint">n/a</span>'}</td>
+    <td>${r.systems.map(s=>`<span class="badge b-sys">${esc(s)}</span>`).join(" ")}</td>
+    <td class="desc" title="Klicken zum Aufklappen"><div>${esc(r.desc)}</div></td></tr>`).join("");
+}
+const sevDe = s => ({CRITICAL:"Kritisch",HIGH:"Hoch",MEDIUM:"Mittel",LOW:"Niedrig",NONE:"Keine"})[s] || "";
+$("tbody").onclick = e => { const td = e.target.closest("td.desc"); if (td) td.classList.toggle("open"); };
+document.querySelectorAll("th[data-k]").forEach(th => th.onclick = () => {
+  const k = th.dataset.k; sortDir = sortKey === k ? -sortDir : (k==="id"||k==="system" ? 1 : -1); sortKey = k;
+  document.querySelectorAll("th[data-k]").forEach(t => t.textContent = t.textContent.replace(/ [▲▼]$/,""));
+  th.textContent += sortDir > 0 ? " ▲" : " ▼"; renderResults();
+});
+["fText","fSev","fKev","fNew"].forEach(id => $(id).addEventListener("input", renderResults));
+$("markSeen").onclick = () => { results.forEach(r => seen.add(r.id)); localStorage.setItem(LS.seen, JSON.stringify([...seen])); renderResults(); };
+$("exportRes").onclick = () => {
+  const rows = filtered();
+  download(`schwachstellen_${new Date().toISOString().slice(0,10)}.csv`,
+    "CVE;Veröffentlicht;CVSS;Schweregrad;Aktiv ausgenutzt (KEV);KEV-Maßnahme;Neu;Systeme;Beschreibung;Link\n" +
+    rows.map(r => [r.id, (r.published||"").slice(0,10), r.score ?? "", sevDe(r.severity), r.kev?"JA":"", r.kevAction||"",
+      seen.has(r.id)?"":"NEU", r.systems.join(", "), r.desc, "https://nvd.nist.gov/vuln/detail/"+r.id].map(csvCell).join(";")).join("\n"));
+};
+function showLast(){ const l = localStorage.getItem(LS.last); $("lastScan").textContent = l ? "Letzter vollständiger Scan: " + new Date(l).toLocaleString("de-DE") : ""; }
+
+renderAll(); showLast(); renderResults();
+</script>
+</body>
+</html>
