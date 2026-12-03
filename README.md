@@ -38,7 +38,7 @@ Ohne Kopfzeile wird die erste Spalte als Suchbegriff verwendet.
 
 ## Gut zu wissen
 
-- **Geschwindigkeit:** Ohne API-Key erlaubt NVD 5 Anfragen pro 30 Sekunden, also rund 6 Sekunden pro System. Mit einem [kostenlosen NVD-API-Key](https://nvd.nist.gov/developers/request-an-api-key) geht es etwa zehnmal schneller.
+- **Geschwindigkeit:** Ohne API-Key erlaubt NVD 5 Anfragen pro 30 Sekunden, also rund 6 Sekunden pro System. Einen NVD-API-Key lässt die NVD bei Abfragen direkt aus dem Browser in der Regel nicht zu (CORS). Das Tool versucht es, wenn ein Key eingetragen ist, und sucht sonst automatisch ohne Key weiter.
 - **Excel-Dateien (.xlsx):** Beim Import wird die Bibliothek SheetJS aus dem Internet nachgeladen. Ist das blockiert, die Datei in Excel als CSV speichern.
 - **Treffer prüfen:** Gesucht wird per Stichwort in den CVE-Beschreibungen. Ob die eigene Version betroffen ist, steht in der verlinkten CVE auf NVD.
 - **CVSS „n/a“** heißt: von NVD noch nicht bewertet, also *nicht* automatisch harmlos.

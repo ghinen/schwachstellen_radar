@@ -119,7 +119,7 @@
         </select>
       </div>
       <div class="grow" style="min-width:220px">
-        <label>NVD-API-Key (optional, ~10× schneller)</label>
+        <label>NVD-API-Key (optional – wird von NVD im Browser meist blockiert, dann automatisch ohne)</label>
         <input type="password" id="apiKey" placeholder="kostenlos: nvd.nist.gov/developers/request-an-api-key">
       </div>
     </div>
@@ -349,11 +349,10 @@ async function fetchRetry(url, conn, tries = 5){
       throw new Error("HTTP " + r.status);
     } catch(e){
       if (abort) throw e;
-      // „Failed to fetch“ mit Key: Browser/NVD lassen den apiKey-Header nicht durch
-      // (z. B. Key noch nicht per E-Mail-Link aktiviert oder ungültig) → ohne Key weiter
+      // „Failed to fetch“ mit Key: NVD erlaubt den apiKey-Header bei Browser-Anfragen (CORS) nicht → ohne Key weiter
       if (conn.key && e instanceof TypeError){
         conn.key = ""; conn.delay = 6500; t--;
-        log("  ⚠ Anfrage mit API-Key wird blockiert (Key noch nicht aktiviert/ungültig?). Suche läuft OHNE Key weiter (langsamer).");
+        log("  ⚠ NVD lässt den API-Key bei Abfragen aus dem Browser nicht zu (CORS). Suche läuft OHNE Key weiter (ca. 6 s pro Abfrage).");
         continue;
       }
       if (t === tries-1) throw e;
